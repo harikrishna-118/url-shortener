@@ -4,6 +4,7 @@ const cors = require("cors");
 const helmet = require("helmet");
 const cookieParser = require("cookie-parser");
 const rateLimit = require("express-rate-limit");
+const path = require("path");
 
 const connectDB = require("./config/db");
 const urlRoutes = require("./routes/urlRoutes");
@@ -21,20 +22,25 @@ const app = express();
 
 const PORT = process.env.PORT || 5000;
 
-const isProduction = process.env.NODE_ENV === "production";
+const isProduction =
+    process.env.NODE_ENV === "production";
 
-// SECURITY HEADERS
+// REVERSE PROXY
+
+if (isProduction) {
+    app.set("trust proxy", 1);
+}
+
+// SECURITY
 
 app.use(helmet());
 
-// CORS CONFIGURATION
-
-app.use(cors({
-    origin: process.env.FRONTEND_URL || "http://localhost:5173",
-    credentials: true
-}));
-
-// BODY AND COOKIE PARSING
+if (!isProduction) {
+    app.use(cors({
+        origin: "http://localhost:5173",
+        credentials: true
+    }));
+}
 
 app.use(express.json({
     limit: "10kb"
@@ -42,7 +48,7 @@ app.use(express.json({
 
 app.use(cookieParser());
 
-// VISITOR TRACKING RATE LIMIT
+// VISITOR RATE LIMIT
 
 const visitorLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -57,9 +63,9 @@ const visitorLimiter = rateLimit({
 
 // HEALTH CHECK
 
-app.get("/", (req, res) => {
+app.get("/api/health", (req, res) => {
     res.json({
-        message: "URL Shortener Backend is Running"
+        message: "Server is running"
     });
 });
 
@@ -82,18 +88,55 @@ app.post(
     }
 );
 
-// URL REDIRECTION
+// UNKNOWN API ROUTES
+
+app.use("/api", (req, res) => {
+    res.status(404).json({
+        message: "API endpoint not found"
+    });
+});
+
+// SERVE FRONTEND
+
+if (isProduction) {
+
+    const frontendPath = path.join(
+        __dirname,
+        "../frontend/dist"
+    );
+
+    app.use(express.static(frontendPath));
+
+    app.get(
+        ["/", "/admin/login", "/admin/dashboard"],
+        (req, res) => {
+            res.sendFile(
+                path.join(frontendPath, "index.html")
+            );
+        }
+    );
+
+} else {
+
+    app.get("/", (req, res) => {
+        res.json({
+            message: "URL Shortener Backend is Running"
+        });
+    });
+
+}
+
+// SHORT URL REDIRECTION
 
 app.get("/:shortCode", redirectUrl);
 
 // GLOBAL ERROR HANDLER
 
 app.use((err, req, res, next) => {
+
     console.error(err.message);
 
-    const status = err.status || 500;
-
-    res.status(status).json({
+    res.status(err.status || 500).json({
         message: isProduction
             ? "Request failed"
             : err.message
@@ -106,9 +149,10 @@ const startServer = async () => {
 
     await connectDB();
 
-    app.listen(PORT, () => {
+    app.listen(PORT, "0.0.0.0", () => {
         console.log(`Server running on port ${PORT}`);
     });
+
 };
 
 startServer();
