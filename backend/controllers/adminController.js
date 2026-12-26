@@ -56,7 +56,7 @@ const adminLogout = (req, res) => {
 const getDashboardStats = async (req, res) => {
     try {
         const today = new Date();
-        today.setUTHours(0, 0, 0, 0);
+        today.setUTCHours(0, 0, 0, 0);
 
         // Total unique visitors
         const totalVisitors = await Visitor.countDocuments();
