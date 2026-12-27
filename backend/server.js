@@ -98,7 +98,11 @@ app.use("/api", (req, res) => {
 
 // SERVE FRONTEND
 
-if (isProduction) {
+// SERVE FRONTEND
+
+if (isProduction && require("fs").existsSync(
+    path.join(__dirname, "../frontend/dist/index.html")
+)) {
 
     const frontendPath = path.join(
         __dirname,
